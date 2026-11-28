@@ -154,6 +154,47 @@ Signed zero produces 50% density because it represents the midpoint of the unsig
 
 # Design Changes
 
+## ALU Optimization
+
+### Iteration 1
+* **Description of arrays / memory units:** Used an 8x8 combinational multiplier array (~64 AND gates and 56 full/half adders, generating 4 partial products per tap) alongside ~123 adder bit-slices (56 array + 32 `pp_acc` + 35 `fir_acc`), ~33 negate/increment bits, a 35-bit barrel shifter (4 stages, ~140 `mux2` cells), two 35-bit signed saturation comparators, and separate staging registers (`pp_acc`, `mul_reg`, `current_*`).
+
+### Iteration 2 *(Updated / Changed)*
+* **Description of arrays / memory units:** Replaced the 8x8 combinational array with a sequential multiplier to reduce gate count, though keeping separate `pp_acc`, `fir_acc`, and shifter/mux structures left utilization above the 2-tile target.
+
+### Iteration 3 *(Updated / Changed)*
+* **Description of arrays / memory units:** Consolidated all arithmetic into a single shared 19-bit adder (down from ~123 adder bit-slices) and removed `pp_acc`, `mul_reg`, and `current_*` (a net reduction of 43 flops across `fir_engine`, from 285 down to 242, after adding `multiplicand`, `mul_hi`, and the 8-bit `history_valid` vector). Reused `fir_acc[15:0]` as both the coefficient shift register and low product word while keeping `fir_acc[34:16]` as the saved high word, replaced the 140-mux 35-bit barrel shifter with a 1-bit-per-cycle shift in `S_SCALE`, and reduced saturation checking to a 20-bit reduction.
+
+### Overall Summary (ALU Optimization)
+
+Moving to the shared 19-bit adder and serial register reuse cut utilization from over 100% down to around **88%** on the 2-tile layout (part of the roughly **19%** overall area reduction). To achieve this area reduction, we serialized both the per-tap arithmetic and final output scaling: each tap now runs serially using 1 cycle to load the sample into `multiplicand`, copy the old low word into `mul_hi`, and load the coefficient into `fir_acc[15:0]` (`S_LOAD`), 16 shift-and-add cycles across `{mul_hi, fir_acc[15:0]}` (`S_MULT`, subtracting on the final sign bit to fold accumulation directly into the multiply), and 1 cycle to add `mul_hi` into `fir_acc[34:16]` (`S_ADD_HI`). Replacing the 35-bit barrel shifter with a 1-bit-per-cycle shift in `S_SCALE` brings total sample latency to `(18 * taps) + out_shift + 2` cycles—taking **146 to 161 cycles** for 8 taps (up from ~50 cycles originally, or ~3x slower) and **89 cycles** worst-case for 4 taps. Even with ~3x more cycles per sample, audio rates (44.1 kHz to 48 kHz) only require a **7.1 MHz to 7.7 MHz** clock at 8 taps (or **4.3 MHz** at 4 taps), and shortening the carry chain from 35 bits down to 19 bits (~46% shorter) reduces combinational path depth, leaving plenty of timing headroom if we want to support more "precise," higher-bit taps later.
+
+## Reset Pin Optimization
+
+### Iteration 1
+* **Description:** Added synchronous reset gating to all **285 flip-flops** across `fir_engine` (including all 128 bits of `sample_history` and the 35-bit `fir_acc` datapath), creating extra reset-tree and gating logic overhead.
+
+### Iteration 2 *(Updated / Changed)*
+* **Description:** Reduced reset-gated flip-flops in `fir_engine` from **285 down to 29** (removing synchronous reset logic from **256 flops**). Added an 8-bit `history_valid` register to replace resetting all 128 `sample_history` bits (invalid entries read as zero), keeping resets only on the FSM state bits, `history_valid` (8 bits), `out_data` (16 bits), and output status flags, while leaving datapath registers (`fir_acc[34:0]`, `multiplicand`, `mul_hi`) unreset since the FSM overwrites them on the next cycle.
+
+### Overall Summary (Reset Pin Optimization)
+
+Dropping resets on those 256 non-essential datapath and history bits and keeping them only on core state/control signals cleared out extra reset/gating overhead and brought utilization into a passable range at **85.514%** (with all 12 precheck tests passing).
+
+### Datapath Comparison Summary
+
+| Metric | Original | Final |
+|---|---|---|
+| Multiplier | 8x8 combinational array (~64 AND + 56 FA/HA), 4 partial products per tap | Serial shift-and-add, no array |
+| Adder bit-slices | ~123 (array 56 + `pp_acc` 32 + `fir_acc` 35), plus ~33 negate/increment bits | 19 (one adder with carry-in) |
+| Flops in `fir_engine` | 285 | 242 |
+| Flops with reset logic | 285 | 29 |
+| Sign handling | Sign-magnitude (two 8-bit negators, one 17-bit negate) | Subtract on the last coefficient bit |
+| Output scaling | 35-bit barrel shifter (4 stages, ~140 `mux2`) | 1-bit shift per cycle in `S_SCALE` |
+| Saturation check | Two 35-bit signed comparators | 20-bit reduction |
+| Cycles per tap | 6 | 18 |
+```[cite: 1, 2, 3]
+
 # Testing
 
 A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
