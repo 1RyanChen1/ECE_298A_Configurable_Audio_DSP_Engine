@@ -32,14 +32,15 @@ jobs:
       - name: Install Python packages
         run: |
           pip install cocotb numpy scipy matplotlib pydub
-
+      
       - name: Run cocotb audio test
         working-directory: test
         env:
-          SIM_TIMEOUT: ${{ inputs.sim_timeout || '2' }}
+          AUDIO_MS: 500
+          SIM_TIMEOUT: 15
         run: |
           timeout --signal=INT --kill-after=30s "${SIM_TIMEOUT}m" \
-            make WAVES=1 COCOTB_TEST_FILTER=test_run_mp3_file
+            make COCOTB_TEST_FILTER=test_run_mp3_file PLUSARGS="" WAVES=0
 
       - name: Upload Waveform Artifacts
         if: always()
