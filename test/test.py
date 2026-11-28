@@ -327,7 +327,6 @@ async def test_top_burst_backpressure_and_order(dut):
     await check_audio(dut, expected, '15-sample burst final output')
 
 
-@cocotb.test()
 async def record_pdm_stream(dut, num_cycles, filename="pdm_capture.npy"):
     """Records the 1-bit sigma-delta output pin for `num_cycles` clocks."""
     import numpy as np
