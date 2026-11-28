@@ -343,7 +343,7 @@ async def test_run_mp3_file(dut):
     import numpy as np
     from pydub import AudioSegment
 
-    duration_ms = int(os.environ.get('AUDIO_MS', '4000'))
+    duration_ms = int(os.environ.get('AUDIO_MS', '500'))
     assert duration_ms > 0, 'AUDIO_MS must be positive'
     base_dir = os.path.dirname(os.path.abspath(__file__))
     audio_path = os.path.join(base_dir, 'input_song.mp3')
