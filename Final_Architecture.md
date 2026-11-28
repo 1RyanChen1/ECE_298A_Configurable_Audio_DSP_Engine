@@ -93,6 +93,19 @@ average portion of 1's: u/65536
 
 Signed zero produces 50% density because it represents the midpoint of the unsigned output range.
 
+# Testing
+
+A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
+
+
+### test_top_bypass_full_path
+
+this test sets the configurable number of taps to 0, and tests by sending extreme ends of pcm values to the filter. In this test, the output audio should sound exactly the same as the input audio because no coefficients or dsp is being applied to the audio. Specifically, it sends 7 different signed 16-bit audio samples covering extreme negative (-32768), zero (0), extreme positive (32767), and other arbitrary values in the middle.
+
+
+
+
+
 ## 2D Overview
 
 <img width="557" height="521" alt="image" src="https://github.com/user-attachments/assets/e90d41ef-db99-4bd4-bddb-03cc2859c0ca" />
