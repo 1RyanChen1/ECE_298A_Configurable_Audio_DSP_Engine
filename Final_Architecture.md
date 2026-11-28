@@ -4,7 +4,8 @@ This ASIC project aims as a configurable DSP engine for audio processing. The sy
 ## System Block Diagram
 
 <img width="922" height="359" alt="Overview drawio" src="https://github.com/user-attachments/assets/9f94bf34-aa0a-43e7-8f6b-122d78f5ba03" />
-## IO
+
+### IO
 
 | Group | TinyTapeout Pin | Direction | Signal | Description |
 |---|---|---|---|---|
