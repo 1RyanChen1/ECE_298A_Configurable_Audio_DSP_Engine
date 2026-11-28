@@ -36,7 +36,7 @@ jobs:
       - name: Run cocotb audio test
         working-directory: test
         env:
-          AUDIO_MS: 1
+          AUDIO_MS: 4000
           AUDIO_PRESETS: bypass,lowpass,highpass
           SIM_TIMEOUT: 15
         run: |
