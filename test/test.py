@@ -341,7 +341,7 @@ async def record_pdm_stream(dut, num_cycles, filename="pdm_capture.npy"):
 
 @cocotb.test()
 async def test_run_mp3_file(dut):
-    """Streams an MP3 file through the ASIC and saves the 1-bit PDM stream."""
+    """Streams 4s of an MP3 file through multiple FIR presets and saves PDM streams."""
     try:
         import numpy as np
         from pydub import AudioSegment
@@ -351,24 +351,27 @@ async def test_run_mp3_file(dut):
 
     await initialize(dut)
 
-    coeffs = [0x1000] * 8
-    await write_coeffs_and_commit(dut, coeffs)
-    await send_flits(dut, config_packet(taps=8, shift=15, saturate=True), 'CONFIG MP3')
-    await expect_pin(dut, CONFIG_UPDATED, 1)
-    await send_flits(dut, control_packet(CTRL_RESET_FILTER), 'RESET_FILTER')
-    await wait_processing(dut)
-
     audio_path = os.path.join(os.path.dirname(__file__), "input_song.mp3")
     audio = AudioSegment.from_file(audio_path)
     audio = audio.set_channels(1).set_frame_rate(48000).set_sample_width(2)
-    audio = audio[:500]
+    audio = audio[:4000]  # 4 seconds
     samples = np.frombuffer(audio.raw_data, dtype=np.int16).tolist()
-
     total_clocks = len(samples) * 520
-    recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks))
 
-    for i in range(0, len(samples), 15):
-        chunk = samples[i : i + 15]
-        await send_flits(dut, data_packet(chunk), f'MP3_CHUNK_{i}')
+    presets = {
+        "bypass":   (0, [0] * 8, 15),
+        "lowpass":  (8, [2, 14, 45, 67, 67, 45, 14, 2], 8),
+        "highpass": (8, [-0x0800, -0x0800, -0x0800, 0x3800, -0x0800, -0x0800, -0x0800, -0x0800], 15),
+    }
 
-    await recorder
+    for name, (taps, coeffs, shift) in presets.items():
+        await write_coeffs_and_commit(dut, coeffs)
+        await send_flits(dut, config_packet(taps=taps, shift=shift, saturate=True), f'CONFIG {name}')
+        await expect_pin(dut, CONFIG_UPDATED, 1)
+        await send_flits(dut, control_packet(CTRL_RESET_FILTER), f'RESET {name}')
+        await wait_processing(dut)
+
+        recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks, filename=f"pdm_{name}.npy"))
+        for i in range(0, len(samples), 15):
+            await send_flits(dut, data_packet(samples[i : i + 15]))
+        await recorder
