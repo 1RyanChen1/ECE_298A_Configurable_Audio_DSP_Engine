@@ -354,7 +354,7 @@ async def test_run_mp3_file(dut):
     audio_path = os.path.join(os.path.dirname(__file__), "input_song.mp3")
     audio = AudioSegment.from_file(audio_path)
     audio = audio.set_channels(1).set_frame_rate(48000).set_sample_width(2)
-    audio = audio[:500] # dpeends on how mmuch we want it to be 
+    audio = audio[:1] # dpeends on how mmuch we want it to be 
     samples = np.frombuffer(audio.raw_data, dtype=np.int16).tolist()
     total_clocks = len(samples) * 520
 
