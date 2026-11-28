@@ -149,7 +149,7 @@ async def send_flits(dut, words, name='packet'):
 
     dut.uio_in.value = 0
     dut.ui_in.value = 0
-    r i in range(0, len(samples), 15):
+    for i in range(0, len(samples), 15):
     await send_flits(dut, data_packet(samples[i : i + 15]))
     if (i // 15) % 1000 == 0:
         dut._log.info("[%s] Sent %d / %d samples", name, i, len(samples))
