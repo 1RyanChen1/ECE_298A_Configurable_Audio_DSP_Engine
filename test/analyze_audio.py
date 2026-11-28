@@ -12,7 +12,7 @@ input_mp3_path = os.path.join(base_dir, "input_song.mp3")
 
 orig_float = None
 if os.path.exists(input_mp3_path):
-    orig = AudioSegment.from_file(input_mp3_path).set_channels(1).set_frame_rate(FS_AUDIO).set_sample_width(2)[:500]
+    orig = AudioSegment.from_file(input_mp3_path).set_channels(1).set_frame_rate(FS_AUDIO).set_sample_width(2)[:100]
     orig_float = np.frombuffer(orig.raw_data, dtype=np.int16).astype(np.float64) / 32768.0
 
 sos = signal.butter(4, 20_000, btype="low", fs=FS_CLOCK, output="sos")
