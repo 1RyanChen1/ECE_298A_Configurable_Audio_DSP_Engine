@@ -149,10 +149,7 @@ async def send_flits(dut, words, name='packet'):
 
     dut.uio_in.value = 0
     dut.ui_in.value = 0
-    for i in range(0, len(samples), 15):
-        await send_flits(dut, data_packet(samples[i : i + 15]))
-        if (i // 15) % 1000 == 0:
-            dut._log.info("[%s] Sent %d / %d samples", name, i, len(samples))
+    # dut._log.info('%s: sent %d flits, %d stalled clocks', name, len(words), stalls)
     return stalls
 
 
@@ -374,8 +371,9 @@ async def test_run_mp3_file(dut):
         await send_flits(dut, control_packet(CTRL_RESET_FILTER), f'RESET {name}')
         await wait_processing(dut)
 
-        recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks, filename=f"pdm_{name}.npy"))
-        for i in range(0, len(samples), 1):
-            await send_flits(dut, data_packet(samples[i : i + 1]))
-            await ClockCycles(dut.clk, 520 * len(samples[i : i + 1]))
-        await recorder
+    recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks, filename=f"pdm_{name}.npy"))
+         for i in range(0, len(samples), 15):
+             chunk = samples[i : i + 15]
+             await send_flits(dut, data_packet(chunk))
+             await ClockCycles(dut.clk, 520 * len(chunk))
+         await recorder
