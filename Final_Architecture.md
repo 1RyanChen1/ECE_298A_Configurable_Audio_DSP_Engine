@@ -197,7 +197,13 @@ Dropping resets on those 256 non-essential datapath and history bits and keeping
 
 A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
 
-# Characteristics / Specs
+| Characteristic | Specification |
+|---|---|
+| **Chip clock** | **20 MHz**. |
+| **Audio sample rate** | **44.1 or 48 kHz**, paced by the host. At 48 kHz and 20 MHz, the host has about **417 clock cycles per sample**. |
+| **FIR processing time** | **146–161 cycles per sample** with all eight taps enabled, depending on the output shift. That’s **7.30–8.05 µs** at 20 MHz. |
+| **FIR throughput** | About **124,000 samples/s** at 20 MHz in the worst-case eight-tap setting. That gives about **2.6×** headroom over 48 kHz for the FIR core. |
+| **Input and output** | Signed **16-bit PCM** over an **8-bit dual-edge** host interface. The **1-bit PDM** output updates once per chip clock, or **20 Mbit/s** at the target clock. |
 
 
 ### test_top_bypass_full_path
