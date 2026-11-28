@@ -31,7 +31,7 @@ jobs:
       - name: Run cocotb audio test
         working-directory: test
         run: |
-          COCOTB_TEST_FILTER=test_run_mp3_file make
+          COCOTB_TEST_FILTER=test_run_mp3_file make WAVES=1
 
       - name: Convert PDM to MP3 and generate FFT plot
         working-directory: test
