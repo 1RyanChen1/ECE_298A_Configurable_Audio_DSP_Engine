@@ -1,33 +1,4 @@
-name: Run FIR Audio Simulation
-
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'src/**'
-      - 'test/**'
-
-jobs:
-  audio-sim:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install simulator and FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y iverilog verilator ffmpeg
-
-      - name: Install Python packages
-        run: |
-          pip install cocotb numpy scipy matplotlib pydub
-
+# FIND THESE LINES AT THE BOTTOM:
       - name: Run cocotb audio test
         working-directory: test
         run: |
@@ -46,3 +17,23 @@ jobs:
             test/asic_output.mp3
             test/asic_output.wav
             test/frequency_response.png
+
+# REPLACE ONLY THE COMMAND AND FILE PATHS WITH:
+      - name: Run cocotb audio test
+        working-directory: test
+        run: |
+          SIM=verilator COCOTB_TEST_FILTER=test_run_mp3_file make
+
+      - name: Convert PDM to MP3 and generate FFT plot
+        working-directory: test
+        run: |
+          python analyze_audio.py
+
+      - name: Upload Audio and FFT Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fir-audio-results
+          path: |
+            test/asic_*.mp3
+            test/asic_*.wav
+            test/fft_*.png
