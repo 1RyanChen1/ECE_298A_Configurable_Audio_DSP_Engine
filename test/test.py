@@ -372,8 +372,8 @@ async def test_run_mp3_file(dut):
         await wait_processing(dut)
 
     recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks, filename=f"pdm_{name}.npy"))
-         for i in range(0, len(samples), 15):
-             chunk = samples[i : i + 15]
-             await send_flits(dut, data_packet(chunk))
-             await ClockCycles(dut.clk, 520 * len(chunk))
-         await recorder
+    for i in range(0, len(samples), 15):
+        chunk = samples[i : i + 15]
+        await send_flits(dut, data_packet(chunk))
+        await ClockCycles(dut.clk, 520 * len(chunk))
+    await recorder
