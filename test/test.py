@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Â© 2024 Tiny Tapeout
+# SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -30,9 +30,12 @@ import random
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, Timer
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, Timer, ReadOnly
+from cocotb.utils import get_sim_time
 
 CLK_PERIOD_NS = 40   # 25 MHz; host provides this clock
+FS_CLOCK = 1_000_000_000 // CLK_PERIOD_NS
+FS_AUDIO = 48_000
 MAX_READY_RETRIES = 10000
 MAX_STATUS_WAIT = 2000
 SETTLE_CYCLES = 1024
@@ -149,7 +152,6 @@ async def send_flits(dut, words, name='packet'):
 
     dut.uio_in.value = 0
     dut.ui_in.value = 0
-    # dut._log.info('%s: sent %d flits, %d stalled clocks', name, len(words), stalls)
     return stalls
 
 
@@ -202,17 +204,6 @@ async def write_coeffs_and_commit(dut, coeffs):
     await send_flits(dut, control_packet(CTRL_COMMIT), 'COMMIT_COEFF')
     await expect_pin(dut, COEFF_UPDATED, 1)
     await expect_pin(dut, COEFF_PENDING, 0)
-
-
-async def record_pdm_stream(dut, num_cycles, filename="pdm_capture.npy"):
-    """Records the 1-bit sigma-delta output pin for `num_cycles` clocks."""
-    bits = np.zeros(num_cycles, dtype=np.uint8)
-    for i in range(num_cycles):
-        await RisingEdge(dut.clk)
-        bits[i] = bit(dut, AUDIO)
-    np.save(filename, bits)
-    dut._log.info('Saved %d PDM cycles to %s', num_cycles, filename)
-    return bits
 
 
 @cocotb.test()
@@ -327,53 +318,96 @@ async def test_top_burst_backpressure_and_order(dut):
     await check_audio(dut, expected, '15-sample burst final output')
 
 
-async def record_pdm_stream(dut, num_cycles, filename="pdm_capture.npy"):
-    """Records the 1-bit sigma-delta output pin for `num_cycles` clocks."""
+async def record_pdm_stream(dut, num_cycles, filename):
     import numpy as np
-    bits = np.zeros(num_cycles, dtype=np.uint8)
+
+    bits = np.empty(num_cycles, dtype=np.uint8)
     for i in range(num_cycles):
         await RisingEdge(dut.clk)
+        await ReadOnly()
         bits[i] = bit(dut, AUDIO)
     np.save(filename, bits)
     dut._log.info('Saved %d PDM cycles to %s', num_cycles, filename)
     return bits
 
 
+async def clear_status(dut):
+    await send_flits(dut, control_packet(CTRL_CLEAR_STATUS), 'STATUS_CLEAR')
+    await expect_pin(dut, COEFF_UPDATED, 0)
+    await expect_pin(dut, CONFIG_UPDATED, 0)
+    await expect_pin(dut, PROTOCOL_ERROR, 0)
+
+
 @cocotb.test()
 async def test_run_mp3_file(dut):
-    """Streams 4s of an MP3 file through multiple FIR presets and saves PDM streams."""
-    try:
-        import numpy as np
-        from pydub import AudioSegment
-    except ImportError:
-        dut._log.info("Skipping MP3 test: numpy/pydub not installed in this runner.")
-        return
+    import numpy as np
+    from pydub import AudioSegment
+
+    duration_ms = int(os.environ.get('AUDIO_MS', '1'))
+    assert duration_ms > 0, 'AUDIO_MS must be positive'
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    audio_path = os.path.join(base_dir, 'input_song.mp3')
+    audio = AudioSegment.from_file(audio_path)
+    audio = audio.set_channels(1).set_frame_rate(FS_AUDIO).set_sample_width(2)
+    samples = np.frombuffer(audio[:duration_ms].raw_data, dtype=np.int16)
+    assert len(samples) > 0, 'No input audio samples'
+    np.save(os.path.join(base_dir, 'audio_input.npy'), samples)
+
+    total_clocks = (len(samples) * FS_CLOCK + FS_AUDIO - 1) // FS_AUDIO
+    tail_clocks = (FS_CLOCK + FS_AUDIO - 1) // FS_AUDIO
+
+    presets = {
+        'bypass': (0, [0] * 8, 15),
+        'lowpass': (8, [2, 14, 45, 67, 67, 45, 14, 2], 8),
+        'highpass': (8, [-2560, -3584, -4480, 10624, 10624, -4480, -3584, -2560], 15),
+    }
+
+    selected = [name.strip() for name in os.environ.get('AUDIO_PRESETS', ','.join(presets)).split(',')]
+    assert selected and all(name in presets for name in selected), 'Invalid AUDIO_PRESETS'
 
     await initialize(dut)
 
-    audio_path = os.path.join(os.path.dirname(__file__), "input_song.mp3")
-    audio = AudioSegment.from_file(audio_path)
-    audio = audio.set_channels(1).set_frame_rate(48000).set_sample_width(2)
-    audio = audio[:1] # dpeends on how mmuch we want it to be 
-    samples = np.frombuffer(audio.raw_data, dtype=np.int16).tolist()
-    total_clocks = len(samples) * 520
-
-    presets = {
-        "bypass":   (0, [0] * 8, 15),
-        "lowpass":  (8, [2, 14, 45, 67, 67, 45, 14, 2], 8),
-        'highpass': (8, [-2368, -3277, -4037, 11859, 11859, -4037, -3277, -2368], 15),
-    }
-
-    for name, (taps, coeffs, shift) in presets.items():
+    for name in selected:
+        taps, coeffs, shift = presets[name]
+        await clear_status(dut)
         await write_coeffs_and_commit(dut, coeffs)
-        await send_flits(dut, config_packet(taps=taps, shift=shift, saturate=True), f'CONFIG {name}')
+        await send_flits(dut, config_packet(taps, shift, True), f'CONFIG {name}')
         await expect_pin(dut, CONFIG_UPDATED, 1)
+        await expect_pin(dut, CONFIG_PENDING, 0)
         await send_flits(dut, control_packet(CTRL_RESET_FILTER), f'RESET {name}')
         await wait_processing(dut)
+        assert bit(dut, PROTOCOL_ERROR) == 0, f'{name}: setup protocol error'
 
-    recorder = cocotb.start_soon(record_pdm_stream(dut, total_clocks, filename=f"pdm_{name}.npy"))
-    for i in range(0, len(samples), 15):
-        chunk = samples[i : i + 15]
-        await send_flits(dut, data_packet(chunk))
-        await ClockCycles(dut.clk, 520 * len(chunk))
-    await recorder
+        await FallingEdge(dut.clk)
+        await Timer(1, unit='ns')
+        start_ns = int(get_sim_time(unit='ns'))
+        recorder = cocotb.start_soon(record_pdm_stream(
+            dut, total_clocks + tail_clocks,
+            os.path.join(base_dir, f'pdm_{name}.npy')
+        ))
+
+        stalls = 0
+        for i, sample in enumerate(samples):
+            target_ns = start_ns + (i * FS_CLOCK // FS_AUDIO) * CLK_PERIOD_NS
+            now_ns = int(get_sim_time(unit='ns'))
+            assert now_ns <= target_ns, f'{name}: missed sample {i} deadline'
+            if now_ns < target_ns:
+                await Timer(target_ns - now_ns, unit='ns')
+
+            assert bit(dut, BUSY) == 0, f'{name}: FIR still busy at sample {i}'
+            assert bit(dut, PROTOCOL_ERROR) == 0, f'{name}: protocol error at sample {i}'
+            stalls += await send_flits(dut, data_packet([int(sample)]), f'{name} sample {i}')
+
+            if (i + 1) % 1000 == 0 or i + 1 == len(samples):
+                dut._log.info('[%s] Sent %d / %d samples, stalls=%d', name, i + 1, len(samples), stalls)
+
+        end_ns = start_ns + total_clocks * CLK_PERIOD_NS
+        now_ns = int(get_sim_time(unit='ns'))
+        assert now_ns <= end_ns, f'{name}: missed final sample deadline'
+        if now_ns < end_ns:
+            await Timer(end_ns - now_ns, unit='ns')
+        assert bit(dut, BUSY) == 0, f'{name}: final sample still processing'
+        assert bit(dut, PROTOCOL_ERROR) == 0, f'{name}: final protocol error'
+
+        await recorder
+        await Timer(1, unit='ns')
