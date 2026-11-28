@@ -1,0 +1,74 @@
+name: Verilator Audio Demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      audio_file:
+        description: 'Audio file already committed to this repository'
+        required: true
+        default: 'test/input_song.mp3'
+        type: string
+      seconds:
+        description: 'Maximum audio duration in seconds (0.01 to 30)'
+        required: true
+        default: '5'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  audio-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install Verilator and audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator build-essential ffmpeg
+          python -m pip install 'numpy==2.3.5'
+
+      - name: Build simulation of production RTL
+        run: |
+          mkdir -p build/audio_demo
+          verilator --cc --exe --build -j 2 --sv \
+            --top-module audio_probe --Mdir build/audio_demo \
+            -Wno-fatal -CFLAGS '-O3 -std=c++17' -o audio_sim \
+            src/project.v src/packet_parser.v src/dsp_state_regs.v \
+            src/fir_engine.v src/output_tx.v test/audio_demo/audio_probe.v \
+            "$GITHUB_WORKSPACE/test/audio_demo/audio_sim.cpp"
+
+      - name: Decode audio, simulate filters, verify and encode MP3s
+        env:
+          AUDIO_FILE: ${{ inputs.audio_file }}
+          AUDIO_SECONDS: ${{ inputs.seconds }}
+        run: |
+          python test/audio_demo/run_audio_demo.py \
+            --input "$AUDIO_FILE" --seconds "$AUDIO_SECONDS"
+
+      - name: Add verification summary
+        if: always()
+        run: |
+          if [ -f audio_demo_results/summary.md ]; then
+            cat audio_demo_results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload audio and verification results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verilator-audio-demo
+          path: audio_demo_results/
+          if-no-files-found: warn
+          retention-days: 14
