@@ -361,7 +361,7 @@ async def test_run_mp3_file(dut):
     presets = {
         "bypass":   (0, [0] * 8, 15),
         "lowpass":  (8, [2, 14, 45, 67, 67, 45, 14, 2], 8),
-        "highpass": (8, [-0x0800, -0x0800, -0x0800, 0x3800, -0x0800, -0x0800, -0x0800, -0x0800], 15),
+        'highpass': (8, [-2368, -3277, -4037, 11859, 11859, -4037, -3277, -2368], 15),
     }
 
     for name, (taps, coeffs, shift) in presets.items():
