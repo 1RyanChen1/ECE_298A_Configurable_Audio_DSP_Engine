@@ -105,6 +105,8 @@ Signed zero produces 50% density because it represents the midpoint of the unsig
 
 A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
 
+# Characteristics / Specs
+
 
 ### test_top_bypass_full_path
 
