@@ -193,7 +193,7 @@ Dropping resets on those 256 non-essential datapath and history bits and keeping
 | Output scaling | 35-bit barrel shifter (4 stages, ~140 `mux2`) | 1-bit shift per cycle in `S_SCALE` |
 | Saturation check | Two 35-bit signed comparators | 20-bit reduction |
 | Cycles per tap | 6 | 18 |
-```[cite: 1, 2, 3]
+
 
 # Testing
 
