@@ -150,8 +150,6 @@ average portion of 1's: u/65536
 Signed zero produces 50% density because it represents the midpoint of the unsigned output range.
 
 
-# Pins
-
 # Design Changes
 
 ## ALU Optimization
