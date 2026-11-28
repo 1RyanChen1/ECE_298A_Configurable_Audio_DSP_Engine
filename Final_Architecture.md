@@ -22,13 +22,13 @@ This ASIC project aims as a configurable DSP engine for audio processing. The sy
 
 All bidirectional `uio` pins are configured as inputs (`uio_oe[7:0] = 8'b0`), while `ui_in[7:0]` is dedicated input and `uo_out[7:0]` is dedicated output.
 
-#### Live Status
+### Live Status
 
 - `Busy` (`dsp_busy`): asserted while `fir_engine` is outside `S_IDLE` processing a sample.
 - `Coeff_Pending` (`coeff_pending`): asserted while a `COMMIT_COEFF` command is waiting for `!dsp_busy`.
 - `Config_Pending` (`config_pending`): asserted while a configuration update is waiting for `!dsp_busy`.
 
-#### Sticky Status
+### Sticky Status
 
 - `Config_Updated` (`config_updated`): set in `dsp_state_regs` when a configuration update is applied (immediately if idle, or once `config_pending` resolves at an idle boundary).
 - `Coeff_Updated` (`coeff_updated`): set in `dsp_state_regs` when `shadow_coeff_bank` is copied into `active_coeff_bank` on `COMMIT_COEFF` (immediately if idle, or once `coeff_pending` resolves at an idle boundary); the shadow bank retains the committed values.
@@ -36,7 +36,7 @@ All bidirectional `uio` pins are configured as inputs (`uio_oe[7:0] = 8'b0`), wh
 
 Sticky status flags remain asserted until a `STATUS_CLEAR` (`ctrl_id = 2'b11`) control command handshake completes (`ctrl_valid && ctrl_ready`), with new error/update events on the same cycle taking priority over clear.
 
-### 1. Module Interface
+## Module Interface
 
 | Module | File | Responsibility |
 |---|---|---|
