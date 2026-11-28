@@ -5,14 +5,67 @@ This ASIC project aims as a configurable DSP engine for audio processing. The sy
 
 <img width="922" height="359" alt="Overview drawio" src="https://github.com/user-attachments/assets/9f94bf34-aa0a-43e7-8f6b-122d78f5ba03" />
 
-Starting on the left side, an external microcontroller sends clock and data streams into the Packet Parser, which decodes and routes incoming payloads into three distinct paths: raw audio samples (pcm_data, pcm_valid), filter weights (coeff), and operational settings (config). 
+### IO
+### IO
 
-New filter weights are staged safely in a double-buffered Coefficient Bank (Active + Shadow) for glitch-free updates, while Config & Status Flags supplies runtime parameters like tap count , saturation, and bit-shifting. 
+| Group | TinyTapeout Pin | Direction | Signal | Description |
+|---|---|---|---|---|
+| RX DTR Link | `ui_in[7:0]` | Input | `link[7:0]` | 8-bit DTR data bus from host (upper byte sampled on `posedge clk`, lower byte on `negedge clk`) |
+| RX DTR Link | `uio_in[0]` (`uio[0]`) | Input | `valid` | Host indicates a valid logical flit (SDR, sampled on `posedge clk`) |
+| RX DTR Link | `uo_out[0]` (`uo[0]`) | Output | `ready` | ASIC can accept the next logical flit |
+| Audio TX | `uo_out[7]` (`uo[7]`) | Output | `pmod_out` | 1-bit first-order sigma-delta modulator output to Audio Pmod |
+| Status | `uo_out[6]` (`uo[6]`) | Output | `Config_Updated` | Sticky flag indicating a configuration update has been applied |
+| Status | `uo_out[5]` (`uo[5]`) | Output | `Coeff_Updated` | Sticky flag indicating a shadow-to-active coefficient bank commit has completed |
+| Status | `uo_out[4]` (`uo[4]`) | Output | `Protocol_Error` | Sticky protocol/parser error flag |
+| Status | `uo_out[3]` (`uo[3]`) | Output | `Coeff_Pending` | Coefficient-bank commit is pending a safe idle boundary |
+| Status | `uo_out[2]` (`uo[2]`) | Output | `Config_Pending` | Configuration update is pending a safe idle boundary |
+| Status | `uo_out[1]` (`uo[1]`) | Output | `Busy` | FIR engine is currently processing a sample |
+| Reserved | `uio_in[7:1]` (`uio[7:1]`) | Input (Reserved) | — | Reserved for future use (`uio_out = 8'b0`, `uio_oe = 8'b0`) |
 
-At the core of the design flow, the FIR Engine processes incoming audio using ready/valid handshaking (pcm_ready) and reports its current states (dsp_busy, sample_done) back to the microcontroller. 
+All bidirectional `uio` pins are configured as inputs (`uio_oe[7:0] = 8'b0`), while `ui_in[7:0]` is dedicated input and `uo_out[7:0]` is dedicated output.
 
-Finally, the filtered digital signal is converted by a Sigma-Delta PWM Output stage to drive real-time playback through the tiny tapeout pmod.
+#### Live Status
 
+- `Busy` (`dsp_busy`): asserted while `fir_engine` is outside `S_IDLE` processing a sample.
+- `Coeff_Pending` (`coeff_pending`): asserted while a `COMMIT_COEFF` command is waiting for `!dsp_busy`.
+- `Config_Pending` (`config_pending`): asserted while a configuration update is waiting for `!dsp_busy`.
+
+#### Sticky Status
+
+- `Config_Updated` (`config_updated`): set in `dsp_state_regs` when a configuration update is applied (immediately if idle, or once `config_pending` resolves at an idle boundary).
+- `Coeff_Updated` (`coeff_updated`): set in `dsp_state_regs` when `shadow_coeff_bank` is copied into `active_coeff_bank` on `COMMIT_COEFF` (immediately if idle, or once `coeff_pending` resolves at an idle boundary); the shadow bank retains the committed values.
+- `Protocol_Error` (`protocol_error`): set in `rx_packet_parser` when an invalid packet header or illegal FSM state is detected.
+
+Sticky status flags remain asserted until a `STATUS_CLEAR` (`ctrl_id = 2'b11`) control command handshake completes (`ctrl_valid && ctrl_ready`), with new error/update events on the same cycle taking priority over clear.
+
+### 1. Module Interface
+
+| Module | File | Responsibility |
+|---|---|---|
+| `rx_packet_parser` | `packet_parser.v` | Receive the DTR host link, reconstruct 16-bit flits via a 2-entry negedge/posedge FIFO, decode packets, dispatch PCM/config/coefficient/control transactions, and track `protocol_error` |
+| `dsp_state_regs` | `dsp_state_regs.v` | Store active/pending configuration, active/shadow coefficient banks, control handshakes, and config/coefficient status flags |
+| `fir_engine` | `fir_engine.v` | Process signed 16-bit PCM samples using the active FIR filter configuration and coefficient bank (up to 8 taps, bit-serial shift-and-add MAC) |
+| `out_tx` | `output_tx.v` | Convert processed 16-bit signed PCM samples into a 1-bit first-order sigma-delta modulated Audio Pmod output |
+
+Transactional interfaces use a `valid && ready` handshake on `posedge clk`; non-transactional control, configuration, and status interfaces are level or single-cycle pulse signals as noted below.
+
+#### Internal Interfaces
+
+| Interface | Source | Destination | Type | Signals | Purpose |
+|---|---|---|---|---|---|
+| PCM Input | `rx_packet_parser` (gated in `tt_um_audio_dsp_engine`) | `fir_engine` | Ready/Valid (gated by `block_pcm`) | `pcm_valid` (`fir_pcm_valid`), `pcm_ready` (`fir_pcm_ready`), `pcm_data[15:0]` | Transfer one signed PCM sample to the FIR engine; gated when `config_pending`, `coeff_pending`, `filter_reset`, `cfg_valid`, or `ctrl_valid` is high |
+| Config Write | `rx_packet_parser` | `dsp_state_regs` | Ready/Valid | `cfg_valid`, `cfg_ready`, `cfg_num_taps[3:0]`, `cfg_out_shift[3:0]`, `cfg_sat_en` | Transfer a complete DSP configuration update |
+| Coefficient Write | `rx_packet_parser` | `dsp_state_regs` | Ready/Valid | `coeff_valid`, `coeff_ready`, `coeff_idx[2:0]`, `coeff_data[15:0]` | Write one 16-bit coefficient into `shadow_coeff_bank` |
+| Control | `rx_packet_parser` | `dsp_state_regs` | Ready/Valid | `ctrl_valid`, `ctrl_ready`, `ctrl_id[1:0]` | Dispatch `COMMIT_COEFF` (`01`), `RESET_FILTER` (`10`), or `STATUS_CLEAR` (`11`) |
+| Active Config | `dsp_state_regs` | `fir_engine` | Level | `active_num_taps[3:0]` (`num_taps`), `active_out_shift[3:0]` (`out_shift`), `active_sat_en` (`sat_en`) | Provide the currently active DSP configuration |
+| Active Coefficients | `dsp_state_regs` | `fir_engine` | Level | `coeff_flat[127:0]` | Provide the 8 active 16-bit signed coefficients (`coeff[i]` at `[16*i +: 16]`) |
+| Filter Reset | `dsp_state_regs` | `fir_engine` | Level / Pulse | `filter_reset` | Synchronously clear `fir_engine` sample-history validity and FSM state during an idle cycle |
+| Sample Boundary | `fir_engine` | `dsp_state_regs` | 1-cycle Pulse | `sample_done` | Indicates completion of the current PCM sample (wired to top-level interface; unused inside `dsp_state_regs`) |
+| DSP Status | `fir_engine` | `dsp_state_regs` / `uo_out[1]` | Level | `dsp_busy` | Indicates that `fir_engine` is processing a sample (`!dsp_busy` defines the safe update boundary) |
+| Processed PCM | `fir_engine` | `out_tx` | Ready/Valid (`out_ready` tied high) | `out_valid` (`pcm_valid`), `out_ready` (`pcm_ready`), `out_data[15:0]` (`pcm_data`) | Transfer processed 16-bit signed PCM sample to the sigma-delta audio output block |
+
+
+## Host Interface
 ## Packet Parser
 <img width="1218" height="466" alt="image" src="https://github.com/user-attachments/assets/2556030d-5149-470e-9068-1a0dc35d0355" />
 
@@ -20,7 +73,8 @@ The packet parser receives and directs data for the chip. It uses double transfe
 
 Once downstream interfaces are ready, the Dispatch gating block asserts flit_consume to pop a flit from the FIFO.  This signal notifies the Credit & Occupancy block to free up FIFO occupancy for incoming transfers, and tells the Packet FSM to update its payload tracking (such as decrementing remaining in DATA state or advancing coeff_index in COEFF state). The headers/op-code fields are decoded by the FSM to drive the Flit Demux routing the 16-bit payload to the PCM, Coefficient, Config, or Control output registers or asserting the sticky protocol_error flag if a malformed header is detected.
 
-## Packets and Payloads
+### DTR Implementation
+### Packet Format
 
 ## Coefficient Bank
 
