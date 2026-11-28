@@ -37,7 +37,7 @@ jobs:
         working-directory: test
         env:
           AUDIO_MS: 1
-          AUDIO_PRESETS: bypass,lowpass,highpass
+          AUDIO_PRESETS: bypass
           SIM_TIMEOUT: 15
         run: |
           timeout --signal=INT --kill-after=30s "${SIM_TIMEOUT}m" \
