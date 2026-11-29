@@ -197,7 +197,68 @@ Dropping resets on those 256 non-essential datapath and history bits and keeping
 
 A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
 
-## Testing Logs
+## `test_top_bypass_full_path`
+
+This test sets the configurable number of taps to 0 and sends extreme PCM values to the filter. The output audio should sound exactly the same as the input audio because no coefficients or DSP are applied. Specifically, it sends 7 different signed 16-bit audio samples covering extreme negative (-32768), zero (0), extreme positive (32767), and other arbitrary values in the middle.
+
+<img width="936" height="175" alt="e8588b87-5c45-4849-b6b9-9e84c9cfd01c" src="https://github.com/user-attachments/assets/f1f8e612-9450-418e-b6e9-6ea9dafc61bf" />
+
+## `test_top_three_tap_signed_fir`
+
+A simple filter design test using preset coefficients to make sure the shift-add logic works for the filter, and that varying filter settings are allowed. The values used were 0.5, 0.25 and 0.25.
+
+An example of the test waveforms for this test can be pictured above. We can follow the process of the DSP engine by looking at the different states the FSM takes. We start with state 0 (idle), when the engine is waiting for a sample to come in. Next, we see it go into state 1, where the engine is loaded with the coefficients and samples. Since this is a 3-tap system, we can see the FIR engine go through the process of multiplication and adding the result to the running total 3 separate times. We then see the engine go through the scaling process 16 times as well. The multiply takes 16 clock cycles, one for each of the 16 bits of the PCM sample.
+
+<img width="936" height="109" alt="cb5f958c-04d7-4d6c-9094-7709ca526830" src="https://github.com/user-attachments/assets/80c33923-891d-4b13-b71e-ec5b618697a2" />
+
+
+## `test_top_eight_tap_and_saturation`
+
+**Goal:** Tests maximum filter length (8 taps) and overflow clamping (saturation).
+
+**What it does:** Sets all 8 coefficients to `0x4000` ($0.5$), meaning the maximum possible gain is $8 \times 0.5 = 4.0\times$. It feeds six consecutive 16000 samples, which pushes the accumulated sum well past the 16-bit signed ceiling (32767), followed by -16000 and 0s to bring the sum back down.
+
+**Pass criteria:** The output must cleanly clamp at 32767 during overflow (rather than wrapping around to a negative number) and recover accurately once negative/zero samples flush the pipeline.
+
+<img width="2561" height="248" alt="01-surfer-eight-tap-saturation-clear-sharpened" src="https://github.com/user-attachments/assets/8a68bf57-14a4-4089-8e4d-402394798aa4" />
+
+
+## `test_top_reset_filter_and_config_update`
+
+**Goal:** Verifies that clearing sample history does not wipe programmed coefficients, and that filter settings can be updated mid-stream.
+
+**What it does:**
+
+1. Configures a 2-tap filter ($0.5, 0.5$) and sends two samples (10000, 20000) to populate the delay line.
+2. Issues `CTRL_RESET_FILTER` and sends 8000. Because history was wiped to 0, the output should be $0.5(8000) + 0.5(0) = 4000$ (proving coefficients stayed intact while history cleared).
+3. Reconfigures the filter down to 1 tap (`NUM_TAPS = 1`) without resending coefficients, sends -12000, and verifies the output is -6000.
+
+<img width="2561" height="231" alt="02-surfer-filter-reset-and-config-sharpened" src="https://github.com/user-attachments/assets/b1dc3050-c9d3-4ddc-bc13-e0506a43b554" />
+
+
+## `test_top_status_and_control`
+
+**Goal:** Verifies the control-plane handshake, sticky status flags, and status-clearing commands.
+
+**What it does:** Sends a configuration packet and checks that the sticky `CONFIG_UPDATED` pin (`uo_out[6]`) goes high. It then sends `CTRL_CLEAR_STATUS` and checks that the pin drops back to 0. It repeats this sequence for coefficient writes/commits (`COEFF_UPDATED`, `uo_out[5]`).
+
+**Pass criteria:** Sticky status flags latch high upon completion, clear upon command, and leave `PENDING` and `PROTOCOL_ERROR` flags at 0.
+
+<img width="2561" height="326" alt="03-surfer-status-and-control-sharpened" src="https://github.com/user-attachments/assets/a717ab30-88fd-4733-9270-2845e99d374d" />
+
+
+## `test_top_burst_backpressure_and_order`
+
+**Goal:** Stress-tests the input RX FIFO, packet parser, and flow-control (`READY`) backpressure under a maximum-length burst.
+
+**What it does:** Sets up a 2-tap filter ($0.5, 0.25$) and resets the history. In the full version of this test, it sends a single DATA packet packed with the maximum 15 samples back-to-back. Because the DSP takes multiple clock cycles per sample, the chip will de-assert `READY` to stall the host while its FIFO fills.
+
+**Pass criteria:** Checking the final audio output after all 15 samples finish proves that no samples were dropped during backpressure stalls and that the final two samples remained in the exact right chronological order.
+
+<img width="2561" height="269" alt="04-surfer-burst-backpressure-and-order-sharpened" src="https://github.com/user-attachments/assets/60fe2016-522e-4ea5-9c9f-4ac542ed68ad" />
+
+
+## Audio Testing
 
 ### The Issue
 
