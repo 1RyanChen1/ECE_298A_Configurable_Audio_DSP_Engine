@@ -1,24 +1,3 @@
-# Verilator audio demo
-
-Copy the ZIP contents into the root of the existing repository, preserving paths.
-Include `.github/workflows/audio_demo.yaml`; `.github` may be hidden in your file manager.
-Commit all six files to the default branch, then open **Actions → Verilator Audio Demo → Run workflow**.
-Keep `test/input_song.mp3` or enter the path to another audio file you have committed.
-The default processes the first five seconds; choose 0.01–30 seconds.
-
-Download the `verilator-audio-demo` artifact from the completed run. Listen to:
-
-- `01_input.mp3`: the decoded input segment, re-encoded for comparison.
-- `02_low_pass.mp3`: low-pass output reconstructed from simulated PDM density.
-- `03_high_pass.mp3`: high-pass output reconstructed from simulated PDM density.
-
-The artifact also includes WAVs, decoded input PCM, per-sample CSVs (filtered PCM,
-PDM one count, PDM clock count; no header), simulation logs, and verification summaries.
-This workflow is separate from the existing `audio_test.yaml` cocotb workflow.
-Production RTL, synthesis configuration and GDS workflows are unchanged.
-
-## What runs
-
 FFmpeg decodes to mono signed 16-bit little-endian PCM at 24 kHz. Verilator compiles
 the five production files listed in `info.yaml`, plus `audio_probe.v` and the original
 `audio_sim.cpp`. The probe only exposes existing FIR output wires for verification.
