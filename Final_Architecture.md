@@ -239,7 +239,8 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 
 
 ### Bypass
-[01_input.wav](https://github.com/user-attachments/files/35560771/01_input.wav)
+[01_input.mp3](https://github.com/user-attachments/files/35560793/01_input.mp3)
+
 
 ### Lowpass
 [02_low_pass.mp3](https://github.com/user-attachments/files/35560773/02_low_pass.mp3)
