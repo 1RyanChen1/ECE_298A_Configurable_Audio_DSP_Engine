@@ -63,7 +63,11 @@ jobs:
           if [ -f audio_demo_results/summary.md ]; then
             cat audio_demo_results/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
-
+      - name: Plot audio comparison
+        run: |
+          python -m pip install matplotlib
+          python test/audio_demo/plot_audio.py
+          
       - name: Upload audio and verification results
         if: always()
         uses: actions/upload-artifact@v7
