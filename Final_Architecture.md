@@ -319,15 +319,9 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 |---|---|
 | **Chip clock** | **20 MHz**. |
 | **Audio sample rate** | **44.1 or 48 kHz**, paced by the host. At 48 kHz and 20 MHz, the host has about **417 clock cycles per sample**. |
-| **FIR processing time** | **146–161 cycles per sample** with all eight taps enabled, depending on the output shift. That’s **7.30–8.05 µs** at 20 MHz. |
-| **FIR throughput** | About **124,000 samples/s** at 20 MHz in the worst-case eight-tap setting. That gives about **2.6×** headroom over 48 kHz for the FIR core. |
+| **FIR processing time** | **146–161 cycles per sample** with all eight taps enabled, depending on the output shift. ~ **7.30–8.05 µs** at 20 MHz. |
+| **FIR throughput** | About **124,000 samples/s** at 20 MHz in the worst-case eight-tap setting. ~ about **2.6×** headroom over 48 kHz for the FIR core. |
 | **Input and output** | Signed **16-bit PCM** over an **8-bit dual-edge** host interface. The **1-bit PDM** output updates once per chip clock, or **20 Mbit/s** at the target clock. |
-
-
-### test_top_bypass_full_path
-
-this test sets the configurable number of taps to 0, and tests by sending extreme ends of pcm values to the filter. In this test, the output audio should sound exactly the same as the input audio because no coefficients or dsp is being applied to the audio. Specifically, it sends 7 different signed 16-bit audio samples covering extreme negative (-32768), zero (0), extreme positive (32767), and other arbitrary values in the middle.
-
 
 # 2D Overview
 
