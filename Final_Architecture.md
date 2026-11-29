@@ -197,6 +197,62 @@ Dropping resets on those 256 non-essential datapath and history bits and keeping
 
 A critical part of the verification process of the dsp module's functionality was testing to see if the coefficients would receive the desirable effects on the audio. We could do this by testing a variety of different edge cases with cocotb, verifying using an actual output audio, and also analyse the frequency domain to see if the desired effects ( ex bass boost, treble boost effects). Detailed below are a list of the different edge cases we did, and what that output actually sounds like. 
 
+## Testing Logs
+
+### The Issue
+
+Distorted, low-quality audio signals came out as output, even with a bypass filter.
+
+### What Caused the Bug
+
+Each PCM sample should represent 20.83 µs because of the 48 kHz sampling rate. The allocated time for 15 samples is therefore 312.5 µs (15 × 20.83 µs).
+
+The problem was that all 15 samples were sent to the chip in a single burst lasting about 0.64 µs. As a result:
+
+- The first 14 PCM samples were allocated only a fractional amount of time in the final output.
+- The 15th sample lasted for ~312 µs.
+
+This caused the low-quality output. It sounded as though the sampling rate was being lost, because the output time allocated to the first 14 samples was effectively omitted.
+
+### The Fix
+
+Evenly space out each PCM sample fed into the chip, using its allocated time of 20.83 µs, so that each PCM sample has an evenly distributed time allocation in the output.
+
+### Observations
+
+The Fourier transforms of the working outputs are in sync with the input file within the pass bands. The distorted Fourier transform is never in sync with the input file due to the added noise.
+
+## Test results 
+
+### Distorted Bypass
+[asic_bypass_fastfeed.mp3](https://github.com/user-attachments/files/35560717/asic_bypass_fastfeed.mp3)
+<img width="1500" height="750" alt="fft_bypass_fastfeed" src="https://github.com/user-attachments/assets/7630bc80-b3cb-4095-a398-79f6f02e171c" />
+### Distorted Lowpass
+[asic_lowpass_fastfeed.mp3](https://github.com/user-attachments/files/35560729/asic_lowpass_fastfeed.mp3)
+<img width="1500" height="750" alt="fft_lowpass_fastfeed" src="https://github.com/user-attachments/assets/bd3064e1-eb38-4c53-9037-7bb8dc730c0d" />
+
+
+### Distorted Highpass
+[asic_highpass_fastfeed.mp3](https://github.com/user-attachments/files/35560761/asic_highpass_fastfeed.mp3)
+<img width="1500" height="750" alt="fft_highpass_fastfeed" src="https://github.com/user-attachments/assets/cad45bb3-6eb8-4593-b5a3-23a9a5005e24" />
+
+
+
+### Bypass
+[01_input.wav](https://github.com/user-attachments/files/35560771/01_input.wav)
+
+### Lowpass
+[02_low_pass.mp3](https://github.com/user-attachments/files/35560773/02_low_pass.mp3)
+
+### High pass
+[03_high_pass.mp3](https://github.com/user-attachments/files/35560775/03_high_pass.mp3)
+
+### Fourier Transform
+
+<img width="1920" height="1760" alt="audio_comparison" src="https://github.com/user-attachments/assets/489fb86e-989b-4918-b350-2f4bb9314999" />
+
+
+# Characteristics/Specifications
 | Characteristic | Specification |
 |---|---|
 | **Chip clock** | **20 MHz**. |
