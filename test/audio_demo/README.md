@@ -23,21 +23,3 @@ PDM counting starts after each filtered sample reaches the transmitter. It exclu
 FIR computation time and is a sample-density demonstration, not a simulation of
 a continuous analog low-pass reconstruction circuit. Verification is before lossy
 MP3 encoding. This is functional RTL simulation, not gate-level or post-route timing simulation.
-
-## Local run
-
-Install Verilator, a C++ compiler, make, FFmpeg and NumPy, then run from the repo root:
-
-```bash
-mkdir -p build/audio_demo
-verilator --cc --exe --build -j 2 --sv \
-  --top-module audio_probe --Mdir build/audio_demo \
-  -Wno-fatal -CFLAGS '-O3 -std=c++17' -o audio_sim \
-  src/project.v src/packet_parser.v src/dsp_state_regs.v \
-  src/fir_engine.v src/output_tx.v test/audio_demo/audio_probe.v \
-  "$PWD/test/audio_demo/audio_sim.cpp"
-python test/audio_demo/run_audio_demo.py --input test/input_song.mp3 --seconds 5
-```
-
-Warnings remain visible during compilation. Build failures and verification failures
-fail the job; `if: always()` uploads any available diagnostic files.
