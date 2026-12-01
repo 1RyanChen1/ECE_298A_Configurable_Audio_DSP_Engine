@@ -95,7 +95,7 @@ To avoid wasting a clock cycle waiting for a handshake turnaround, the Credit Co
 - **Backpressure (`ready` on `uo_out[0]`):**
   - `occ = 0` or `1`: The FIFO has space, so `ready` stays `1` and the host can stream back-to-back flits every clock cycle.
   - `occ = 2`: Downstream backpressure has stalled the Decode Register and filled both FIFO slots, so `ready` drops to `0` to pause the host until a flit is consumed.
-  - 
+    
 ### Packet Format
 
 The communication between host and the system is packet based. Each packet is variable-length and can contain up to 16 flits (including the header flit), where `LEN` specifies the number of payload flits following the header. Therefore, total packet size is `LEN + 1` flits, with a maximum packet size of 16 flits / 32 bytes.
