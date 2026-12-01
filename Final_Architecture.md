@@ -75,6 +75,27 @@ When the decode holding register (flit_data) is available, fifo_take pops a flit
 ### DTR Implementation
 <img width="1092" height="428" alt="image" src="https://github.com/user-attachments/assets/e47174f5-753d-4bbf-acb6-e715220b7c3a" />
 
+The receiver ingests one 16-bit logical word (flit) per clock cycle over an 8-bit dual-transfer-rate (DTR) bus while using a credit counter to sustain single-cycle streaming and absorb downstream backpressure.
+
+#### 1. Host Transmission
+The Host sends one 16-bit flit per clock cycle across the 8-bit `link[7:0]` data bus alongside a single-data-rate `valid` (`uio_in[0]`) signal:
+- Upper byte `[15:8]` is driven onto `link[7:0]` for capture on the rising edge (`posedge clk`).
+- Lower byte `[7:0]` is driven onto `link[7:0]` for capture on the falling edge (`negedge clk`).
+
+#### 2. Four-Stage DTR Data Path
+1. **Upper Byte Latch (`posedge clk`):** When both `valid` and `ready` are high, the receiver latches the upper byte (`upper[15:8]`) from `link[7:0]` on the rising clock edge.
+2. **2-Entry Flit FIFO (`negedge clk`):** On the immediately following falling clock edge, the receiver samples the lower byte from `link[7:0]`, concatenates `{upper, lower}`, and writes the completed 16-bit flit into a 2-entry FIFO.
+3. **Decode Register (`posedge clk`):** On a subsequent rising edge, the 16-bit flit is popped from the FIFO and held in `flit_data[15:0]` so it remains stable for decoding.
+4. **Packet Decoder:** The decoder inspects `flit_data[15:0]` and consumes the flit once the downstream target module (`fir_engine` or `dsp_state_regs`) is ready to accept it.
+
+#### 3. Credit Counter & Flow Control (`occ[1:0]`)
+To avoid wasting a clock cycle waiting for a handshake turnaround, the Credit Counter (`occ[1:0]`) tracks how many accepted flits are occupying (or in flight toward) the 2-entry FIFO on each `posedge clk`:
+- **Increment (`+1` on accept):** Increments whenever a new flit is accepted at `posedge clk` (`valid && ready`).
+- **Decrement (`-1` on take):** Decrements whenever a flit moves out of the FIFO into the Decode Register.
+- **Backpressure (`ready` on `uo_out[0]`):**
+  - `occ = 0` or `1`: The FIFO has space, so `ready` stays `1` and the host can stream back-to-back flits every clock cycle.
+  - `occ = 2`: Downstream backpressure has stalled the Decode Register and filled both FIFO slots, so `ready` drops to `0` to pause the host until a flit is consumed.
+  - 
 ### Packet Format
 
 The communication between host and the system is packet based. Each packet is variable-length and can contain up to 16 flits (including the header flit), where `LEN` specifies the number of payload flits following the header. Therefore, total packet size is `LEN + 1` flits, with a maximum packet size of 16 flits / 32 bytes.
