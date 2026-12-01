@@ -196,6 +196,8 @@ The maximum DATA packet contains 15 PCM samples:
 
 `1 header + 15 payload flits = 16 flits = 32 bytes`.
 
+#### Packet Decoding & Payload Routing FSM
+
 ### Ordering & Hazard Prevention
 
 To prevent race conditions between asynchronous host packet arrival and multi-cycle FIR execution, the design enforces strict ordering and boundary guarantees across modules:
@@ -205,7 +207,6 @@ To prevent race conditions between asynchronous host packet arrival and multi-cy
 - **Sticky Flag Set-Dominates-Clear Priority:** If a `STATUS_CLEAR` handshake completes on the exact same rising edge that a configuration update finishes, a coefficient commit completes, or a new `protocol_error` is detected, the newly asserted flag takes priority over the clear.
 - **Single-Domain DTR FIFO Credit Tracking:** Although the DTR front end captures the lower byte and writes the 2-entry flit FIFO on `negedge clk`, FIFO occupancy (`occ`) and link `ready` are tracked entirely in the `posedge clk` domain, avoiding cross-edge pointer comparisons.
 
-### FSM for Packet Decoding
 
 
 
