@@ -537,10 +537,13 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 ### Lowpass
 [02_low_pass.mp3](https://github.com/user-attachments/files/35560773/02_low_pass.mp3)
 
+<img width="1500" height="750" alt="fft_low_pass" src="https://github.com/user-attachments/assets/d88453b6-91f3-42fe-824c-684d96598cca" />
+
 ### High pass
 [03_high_pass.mp3](https://github.com/user-attachments/files/35560775/03_high_pass.mp3)
 
-<img width="1248" height="370" alt="image" src="https://github.com/user-attachments/assets/6e4855ad-84f4-476f-9cda-7b582e230dfa" />
+<img width="1500" height="750" alt="fft_high_pass" src="https://github.com/user-attachments/assets/bc6c8ddc-d6d2-403a-a799-9f448693a553" />
+
 
 # Characteristics/Specifications
 | Characteristic | Specification |
