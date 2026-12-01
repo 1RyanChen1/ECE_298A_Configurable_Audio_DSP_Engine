@@ -195,6 +195,16 @@ The maximum DATA packet contains 15 PCM samples:
 
 `1 header + 15 payload flits = 16 flits = 32 bytes`.
 
+### Ordering & Hazard Prevention
+
+To prevent race conditions between asynchronous host packet arrival and multi-cycle FIR execution, the design enforces strict ordering and boundary guarantees across modules:
+
+- **Sample vs. State-Update Mutual Exclusion:** `rx_packet_parser` enforces program order between `DATA`, `CONFIG`, and `CONTROL` transactions (`consume_ok` gating), while top-level integration (`tt_um_audio_dsp_engine`) asserts `block_pcm` whenever `config_pending`, `coeff_pending`, `filter_reset`, `cfg_valid`, or `ctrl_valid` is high. This guarantees a new PCM sample never starts on the same rising clock edge as a configuration update, coefficient commit, or filter reset.
+- **Shadow Bank Commit Serialization:** `dsp_state_regs` blocks `COMMIT_COEFF` while any coefficient write is in flight (`ctrl_ready = !coeff_pending && !coeff_valid` for `CTRL_COMMIT`) and blocks new coefficient writes while a commit is waiting for the FIR engine to go idle (`coeff_ready = !coeff_pending`).
+- **Sticky Flag Set-Dominates-Clear Priority:** If a `STATUS_CLEAR` handshake completes on the exact same rising edge that a configuration update finishes, a coefficient commit completes, or a new `protocol_error` is detected, the newly asserted flag takes priority over the clear.
+- **Single-Domain DTR FIFO Credit Tracking:** Although the DTR front end captures the lower byte and writes the 2-entry flit FIFO on `negedge clk`, FIFO occupancy (`occ`) and link `ready` are tracked entirely in the `posedge clk` domain, avoiding cross-edge pointer comparisons.
+
+
 ## Coefficient Bank
 
 <img width="1021" height="681" alt="activeshadwodark drawio" src="https://github.com/user-attachments/assets/54d78a1a-e909-44db-ad25-ae0e54ee0421" />
