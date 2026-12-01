@@ -66,7 +66,7 @@ Transactional interfaces use a `valid && ready` handshake on `posedge clk`; non-
 
 ## Host Interface
 ## Packet Parser
-<img width="1218" height="466" alt="image" src="https://github.com/user-attachments/assets/2556030d-5149-470e-9068-1a0dc35d0355" />
+<img width="1845" height="712" alt="image" src="https://github.com/user-attachments/assets/13a5712f-2e05-4438-9780-1a2c786d6072" />
 
 The packet parser receives and directs data for the chip. It uses double transfer rate (DTR) allowing 16 bits of data to be transferred every cycle. When ready and valid are asserted (accept), the upper byte register latches the upper bits on the rising edge, and on the falling edge, the combined 16-bit word is pushed into the 2-entry Flit FIFO.
 
