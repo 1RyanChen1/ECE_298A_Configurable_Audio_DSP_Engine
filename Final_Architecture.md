@@ -65,6 +65,66 @@ Transactional interfaces use a `valid && ready` handshake on `posedge clk`; non-
 
 
 ## Host Interface
+
+The host communicates with the ASIC over a source-synchronous, 8-bit dual-transfer-rate (DTR) link paired with single-data-rate (SDR) ready/valid flow control.
+
+### Signal & Pin Mapping
+
+| Logical Signal | TinyTapeout Pin | Direction (Device) | Rate | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| CLK | clk | Input | Clock | System and interface clock (20 MHz nominal, 50 ns period) |
+| RST_N | rst_n | Input | Async/Sync | Active-low reset |
+| link[7:0] | ui_in[7:0] | Input | DTR | 8-bit dual-edge data bus (upper byte on posedge, lower byte on negedge) |
+| Valid | uio_in[0] | Input | SDR | Host indicates a valid 16-bit flit is being presented at the rising edge |
+| Ready | uo_out[0] | Output | SDR | Registered device flow-control signal (1 = receiver FIFO has space) |
+| Protocol error | uo_out[4] | Output | Static | Asserted when the device detects a DTR protocol error |
+| Coefficients committed | uo_out[5] | Output | Static | Asserted once the filter coefficients have been committed |
+| Config applied | uo_out[6] | Output | Static | Asserted once the configuration packet has been applied |
+| Audio | uo_out[7] | Output | Audio-rate | PDM audio output, drives the Audio Pmod |
+
+Unused bidirectional pins (`uio_in[7:1]`) are ignored by the device, and all `uio_oe` outputs are driven low (`8'b0000_0000`). Unlisted `uo_out` bits are not used by the host.
+
+### Handshake & DTR Transfer Rules
+
+- Flit Assembly: One logical transfer equals one 16-bit flit (`flit[15:0]`):
+  - Rising edge (`posedge clk`): `flit[15:8] <- link[7:0]`
+  - Falling edge (`negedge clk`): `flit[7:0] <- link[7:0]`
+- Acceptance & Atomic Completion: A new 16-bit flit is accepted when `Valid && Ready` are sampled high on `posedge clk`. Once accepted, the host must complete the falling-edge transfer of the lower byte (`flit[7:0]`) on the immediately following `negedge clk`.
+- Backpressure & Retry: If `Valid = 1` and `Ready = 0` at `posedge clk`, the flit is not accepted; the host must hold and retry the same logical 16-bit flit on the next rising clock edge.
+- Idle Cycles (`Valid = 0`): When `Valid = 0` at `posedge clk`, no transfer occurs and `link[7:0]` is ignored on both clock edges. The host may insert idle cycles (`Valid = 0`) between packets or between flits within a multi-flit packet without triggering a protocol error.
+- Handshake Independence: `Valid` must not depend combinationally on `Ready`. `Ready` is registered on `posedge clk` and indicates front-end buffer availability independently of packet contents or link data.
+
+### Reset & Startup Behavior
+
+- While `rst_n = 0`, the receiver resets all internal pointers and holds `Ready = 0`.
+- The host holds `rst_n` low for at least 8 clock cycles, releases it, and waits at least 8 clock cycles before sending the first flit.
+- Because `Ready` is registered on `posedge clk`, it remains `0` on the first rising clock edge after `rst_n` deasserts and asserts `1` on the following cycle once the receiver is ready to accept data.
+
+### Configuration Sequence
+
+After startup, the host configures the device with the following flits, each sent with the normal Valid/Ready handshake:
+
+1. `COEFF_WRITE` header covering all 8 coefficient entries, followed by 8 coefficient flits (7 filter taps plus one unused entry set to 0).
+2. `COMMIT_COEFF`.
+3. A configuration flit selecting 7 taps and enabling processing.
+
+The host then waits at least 24 clock cycles and checks that `uo_out[5]` and `uo_out[6]` are both set before streaming audio. If `uo_out[4]` is set at any time, a protocol error has occurred.
+
+### Clocking & Setup/Hold Timing (20 MHz)
+
+At the target 20 MHz system clock (`CLOCK_PERIOD = 50 ns`), the host should center data transitions a quarter-cycle (`T/4 = 12.5 ns`) after each clock edge:
+
+- Upper Byte (`link[7:0]` for `flit[15:8]`): Driven at `37.5 ns` after `posedge clk` (`12.5 ns` after `negedge clk`), providing `12.5 ns` nominal setup and `12.5 ns` nominal hold around the capturing `posedge clk`.
+- Lower Byte (`link[7:0]` for `flit[7:0]`): Driven at `12.5 ns` after `posedge clk`, providing `12.5 ns` nominal setup and `12.5 ns` nominal hold around the capturing `negedge clk`.
+- Valid (`uio_in[0]`): Driven as an SDR signal at `37.5 ns` after `posedge clk` alongside the upper byte and held stable across the full 50 ns clock period.
+
+### Sample Rate Pacing
+
+The device does not contain an internal audio sample-rate timer. It processes each incoming PCM sample as fast as the bit-serial FIR engine completes it (`1 + NUM_TAPS * 17` clock cycles per sample when `NUM_TAPS > 0`, or 1 cycle in bypass mode). With 7 taps, this is 120 cycles.
+
+Each sample is sent as two flits: a `DATA` packet header indicating one PCM sample, then one flit holding the 16-bit signed sample. The upper byte of the sample is carried on the rising edge and the lower byte on the falling edge.
+
+The host is responsible for pacing samples to the audio sample rate. At the reference rate of 24 kHz with a 20 MHz clock, each sample owns 833 or 834 clock cycles (`20,000,000 / 24,000 ≈ 833.3`). The host alternates slot lengths so the average rate is exact. The host monitors `Ready` (`uo_out[0]`) and retries any flit that is not accepted, so the 3-flit receiver buffer (2-entry DTR FIFO plus 1 decode holding register) never overflows.
 ## Packet Parser
 <img width="1845" height="712" alt="image" src="https://github.com/user-attachments/assets/13a5712f-2e05-4438-9780-1a2c786d6072" />
 
