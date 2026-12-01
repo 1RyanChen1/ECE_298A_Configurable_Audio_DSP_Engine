@@ -73,6 +73,7 @@ The packet parser receives and directs data for the chip. It uses double transfe
 Once downstream interfaces are ready, the Dispatch gating block asserts flit_consume to pop a flit from the FIFO.  This signal notifies the Credit & Occupancy block to free up FIFO occupancy for incoming transfers, and tells the Packet FSM to update its payload tracking (such as decrementing remaining in DATA state or advancing coeff_index in COEFF state). The headers/op-code fields are decoded by the FSM to drive the Flit Demux routing the 16-bit payload to the PCM, Coefficient, Config, or Control output registers or asserting the sticky protocol_error flag if a malformed header is detected.
 
 ### DTR Implementation
+<img width="1092" height="428" alt="image" src="https://github.com/user-attachments/assets/e47174f5-753d-4bbf-acb6-e715220b7c3a" />
 
 ### Packet Format
 
