@@ -73,7 +73,127 @@ The packet parser receives and directs data for the chip. It uses double transfe
 Once downstream interfaces are ready, the Dispatch gating block asserts flit_consume to pop a flit from the FIFO.  This signal notifies the Credit & Occupancy block to free up FIFO occupancy for incoming transfers, and tells the Packet FSM to update its payload tracking (such as decrementing remaining in DATA state or advancing coeff_index in COEFF state). The headers/op-code fields are decoded by the FSM to drive the Flit Demux routing the 16-bit payload to the PCM, Coefficient, Config, or Control output registers or asserting the sticky protocol_error flag if a malformed header is detected.
 
 ### DTR Implementation
+
 ### Packet Format
+
+The communication between host and the system is packet based. Each packet is variable-length and can contain up to 16 flits (including the header flit), where `LEN` specifies the number of payload flits following the header. Therefore, total packet size is `LEN + 1` flits, with a maximum packet size of 16 flits / 32 bytes.
+The header flit follows this format:
+
+```text
+15                  6 5           2 1         0
++--------------------+-------------+-----------+
+| Type specific[15:6]| Length[5:2] | Type[1:0] |
++--------------------+-------------+-----------+
+```
+
+
+### Packet Types
+| Type | Packet | Description |
+|------|--------|-------------|
+| `00` | Control | Controls coefficient commit/FIR state machine, e.g. `COMMIT_COEFF`, `RESET_FILTER`, `STATUS_CLEAR`. |
+| `01` | Coefficient | Writes FIR coefficients into the shadow coefficient bank. It does not immediately affect the active filter. |
+| `10` | Config | Writes persistent DSP configuration, e.g. `NUM_TAPS` and output scaling/saturation options. |
+| `11` | Data | Carries PCM audio samples to the DSP datapath. The parser forwards the payload toward the FIR sample input interface. |
+
+
+### CONTROL Packet
+
+The CONTROL packet is a single-flit packet (`LEN = 0`). The command is encoded in the type-specific header bits.
+
+| Bits | Field | Description |
+|---|---|---|
+| `[15:8]` | `RESERVED` | Must be transmitted as `0`; ignored by receiver |
+| `[7:6]` | `CTRL_ID[1:0]` | Control command |
+| `[5:2]` | `LEN` | Must be `0000` |
+| `[1:0]` | `TYPE` | Must be `00` |
+
+| `CTRL_ID` | Command | Description |
+|---|---|---|
+| `00` | `Reserved` | Reserved (rejected by parser with `protocol_error`) |
+| `01` | `COMMIT_COEFF` | Atomically copies the shadow coefficient bank into the active coefficient bank (immediately if idle, or after the current sample finishes processing; shadow bank retains the committed values) |
+| `10` | `RESET_FILTER` | Synchronously clears FIR sample history validity and FSM state during an idle cycle |
+| `11` | `STATUS_CLEAR` | Clears all sticky status flags (`config_updated`, `coeff_updated`, `protocol_error`), unless overridden by a new update/error on the same cycle |
+
+
+### CONFIG Packet
+
+The CONFIG packet is a single-flit packet (`LEN = 0`). Configuration changes must not affect a sample already being processed. If a CONFIG packet arrives while the DSP is processing a sample, the configuration update is latched (`config_pending`) and becomes effective after the current sample completes.
+
+| Bits | Field | Description |
+|---|---|---|
+| `[15:12]` | `NUM_TAPS[3:0]` | Number of active FIR taps. `0` = bypass, `1–8` = FIR tap count (values `9–15` are clamped to `8`) |
+| `[11:8]` | `OUT_SHIFT[3:0]` | Arithmetic right-shift applied to the FIR accumulator before conversion back to 16-bit PCM |
+| `[7]` | `SAT_EN` | Enables signed output saturation |
+| `[6]` | `RESERVED` | Must be transmitted as `0`; ignored by receiver |
+| `[5:2]` | `LEN` | Must be `0000` |
+| `[1:0]` | `TYPE` | Must be `10` |
+
+`NUM_TAPS = 0` bypasses FIR processing.
+
+`NUM_TAPS = 1` performs a single coefficient multiplication and can therefore be used as a gain operation.
+
+`NUM_TAPS = 2–8` performs an N-tap FIR.
+
+
+### COEFF_WRITE Packet
+
+A COEFF_WRITE packet writes FIR coefficients into the shadow coefficient bank. It does not modify the active coefficient bank.
+
+The packet always contains 8 coefficient payload flits, therefore `LEN = 8`.
+
+| Header Bits | Field | Description |
+|---|---|---|
+| `[15:14]` | `RESERVED` | Must be transmitted as `0`; ignored by receiver |
+| `[13:6]` | `COEFF_WE[7:0]` | Per-coefficient write enable mask |
+| `[5:2]` | `LEN` | Must be `1000` (`8`) |
+| `[1:0]` | `TYPE` | Must be `01` |
+
+Payload format:
+
+| Payload Flit | Contents |
+|---:|---|
+| `0` | `COEFF[0]` |
+| `1` | `COEFF[1]` |
+| `2` | `COEFF[2]` |
+| `3` | `COEFF[3]` |
+| `4` | `COEFF[4]` |
+| `5` | `COEFF[5]` |
+| `6` | `COEFF[6]` |
+| `7` | `COEFF[7]` |
+
+For each coefficient `i`:
+
+`COEFF_WE[i] = 1` causes payload flit `i` to overwrite `shadow_coeff[i]`.
+
+`COEFF_WE[i] = 0` causes payload flit `i` to be consumed without writing `shadow_coeff[i]`.
+
+Coefficient writes always target the shadow bank. They do not affect the active coefficient bank until a `COMMIT_COEFF` command is processed.
+
+If `coeff_pending = 1`, enabled coefficient payload flits in new `COEFF_WRITE` packets are stalled until the shadow-to-active bank commit has completed (propagating backpressure to link `ready` once the 2-entry receiver FIFO fills).
+
+
+### DATA Packet
+
+A DATA packet carries signed 16-bit PCM samples.
+
+| Header Bits | Field | Description |
+|---|---|---|
+| `[15:6]` | `RESERVED` | Must be transmitted as `0`; ignored by receiver |
+| `[5:2]` | `LEN` | Number of PCM samples contained in the packet (`1–15`; `0` triggers `protocol_error`) |
+| `[1:0]` | `TYPE` | Must be `11` |
+
+Each payload flit contains exactly one signed 16-bit PCM sample.
+
+| Payload Flit | Contents |
+|---:|---|
+| `0` | Sample 0 |
+| `1` | Sample 1 |
+| `...` | `...` |
+| `LEN-1` | Sample `LEN-1` |
+
+The maximum DATA packet contains 15 PCM samples:
+
+`1 header + 15 payload flits = 16 flits = 32 bytes`.
 
 ## Coefficient Bank
 
