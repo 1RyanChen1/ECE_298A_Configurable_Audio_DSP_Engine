@@ -221,13 +221,17 @@ The maximum DATA packet contains 15 PCM samples:
 The parser FSM (`state`) transitions on `posedge clk` whenever `flit_consume` (`flit_valid && consume_ok`) is asserted:
 <img width="987" height="581" alt="image" src="https://github.com/user-attachments/assets/09ba64fb-721b-491b-a53c-0166fc08793b" />
 ##### State Behavior Summary
-* **IDLE (Header Decode):**
-  * `TYPE_CTRL` (`2'b00`): Validates `LEN == 0` and `CTRL_ID != 2'b00`, then asserts `ctrl_valid` with `ctrl_id` and stays in `IDLE`. Otherwise sets sticky `protocol_error`.
-  * `TYPE_CONFIG` (`2'b10`): Validates `LEN == 0`, latches `cfg_num_taps`, `cfg_out_shift`, and `cfg_sat_en`, asserts `cfg_valid`, and stays in `IDLE`. Otherwise sets sticky `protocol_error`.
-  * `TYPE_DATA` (`2'b11`): Validates `LEN != 0`, loads `remaining <= LEN`, and transitions to `DATA`. Otherwise sets sticky `protocol_error`.
-  * `TYPE_COEFF` (`2'b01`): Validates `LEN == 8`, captures `coeff_mask <= flit_data[13:6]`, resets `coeff_index <= 3'd0`, and transitions to `COEFF`. Otherwise sets sticky `protocol_error`.
-* **DATA (PCM Payload Streaming):** Each consumed flit drives `pcm_data` and `pcm_valid`, decrementing `remaining` until the final sample (`remaining == 1`) returns the FSM to `IDLE`.
-* **COEFF (Masked Coefficient Write):** Steps `coeff_index` from `0` to `7` across all 8 payload flits; asserts `coeff_valid` only when `coeff_mask[coeff_index]` is `1`, returning to `IDLE` after index `7`.
+State Behavior Summary
+- Reset (!rst_n): Initializes state to IDLE, clears all output valid/data registers, and deasserts protocol_error.
+- Handshake Release & STATUS_CLEAR Snooping: On each posedge clk, any output *_valid flag whose valid && ready handshake completes is cleared (unless reloaded by a new flit on the same edge). When a STATUS_CLEAR handshake (ctrl_valid && ctrl_ready && ctrl_id == 2'b11) completes, protocol_error is cleared unless a new error occurs on that same cycle.
+- IDLE (Header Decode):
+  - TYPE_CTRL (2'b00): Validates LEN == 0 and CTRL_ID != 2'b00, then asserts ctrl_valid with ctrl_id and stays in IDLE. Otherwise sets sticky protocol_error.
+  - TYPE_CONFIG (2'b10): Validates LEN == 0, latches cfg_num_taps, cfg_out_shift, and cfg_sat_en, asserts cfg_valid, and stays in IDLE. Otherwise sets sticky protocol_error.
+  - TYPE_DATA (2'b11): Validates LEN != 0, loads remaining <= LEN, and transitions to DATA. Otherwise sets sticky protocol_error.
+  - TYPE_COEFF (2'b1): Validates LEN == 8, captures coeff_mask <= flit_data[13:6], resets coeff_index <= 3'd0, and transitions to COEFF. Otherwise sets sticky protocol_error.
+- DATA (PCM Payload Streaming): Each consumed flit drives pcm_data and pcm_vaid, decrementing remaining until the final sample (remaining == 1) returns the FSM to IDLE.
+- COEFF (Masked Coefficient Write): Steps coeff_index from 0 to 7 across all 8 payload flits; asserts coeff_valid only when coeff_mask[coeff_index] is 1, returning to IDLE after index 7.
+- Illegal State Recovery (default): Drains the current flit (consume_ok = 1), returns state to IDLE, and asserts protocol_error.
 
 
 ### Ordering & Hazard Prevention
