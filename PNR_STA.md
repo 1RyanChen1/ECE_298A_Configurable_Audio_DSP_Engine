@@ -32,9 +32,6 @@ OpenROAD automatically resized cells and inserted buffers during implementation.
 | Design repair after global placement | 61 | 237 |
 | Design repair after global routing | 123 | 37 |
 
-
-The final implementation contains 284 cells classified as timing-repair buffers, matching the 10 input buffers, 237 placement-repair buffers and 37 global-routing-repair buffers. It also contains 62 clock buffers and 19 cells classified as clock inverters.
-
 ## Timing assumptions and method
 
 The 20 MHz clock has a 50 ns period and nominal 50% duty cycle. DTR captures an upper byte on the rising edge and a lower byte on the falling edge, giving a 25 ns capture interval.
