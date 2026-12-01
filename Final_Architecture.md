@@ -217,7 +217,10 @@ The maximum DATA packet contains 15 PCM samples:
 
 `1 header + 15 payload flits = 16 flits = 32 bytes`.
 
-#### Packet Decoding & Payload Routing FSM
+### Packet Decoding & Payload Routing FSM
+<img width="987" height="581" alt="image" src="https://github.com/user-attachments/assets/09ba64fb-721b-491b-a53c-0166fc08793b" />
+
+
 
 ### Ordering & Hazard Prevention
 
