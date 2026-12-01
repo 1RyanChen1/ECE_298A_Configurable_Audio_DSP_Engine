@@ -73,7 +73,7 @@ The packet parser receives and directs data for the chip. It uses double transfe
 When the decode holding register (flit_data) is available, fifo_take pops a flit from the FIFO and notifies the Credit & Occupancy logic (occ) to free up FIFO occupancy for incoming transfers. Once flit_valid is asserted and downstream interfaces are ready, the Dispatch gating block asserts flit_consume to consume the held flit and advance the Packet FSM (such as decrementing remaining in DATA state or advancing coeff_index in COEFF state). The header opcode fields are decoded by the FSM to route header fields or 16-bit payloads to the PCM, Coefficient, Config, or Control output registers, or to assert the sticky protocol_error flag if a malformed header is detected.
 
 ### DTR Implementation
-<img width="1092" height="428" alt="image" src="https://github.com/user-attachments/assets/e47174f5-753d-4bbf-acb6-e715220b7c3a" />
+<img width="1823" height="692" alt="image" src="https://github.com/user-attachments/assets/62a08afa-54d7-4cd5-a775-d149d2041ccc" />
 
 The receiver ingests one 16-bit logical word (flit) per clock cycle over an 8-bit dual-transfer-rate (DTR) bus while using a credit counter to sustain single-cycle streaming and absorb downstream backpressure.
 
