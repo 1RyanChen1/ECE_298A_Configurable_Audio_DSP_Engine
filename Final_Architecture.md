@@ -540,13 +540,7 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 ### High pass
 [03_high_pass.mp3](https://github.com/user-attachments/files/35560775/03_high_pass.mp3)
 
-### Fourier Transform
-
 <img width="1248" height="370" alt="image" src="https://github.com/user-attachments/assets/6e4855ad-84f4-476f-9cda-7b582e230dfa" />
-
-
-<img width="1266" height="371" alt="image" src="https://github.com/user-attachments/assets/5ceb68ea-5dba-4f3d-913c-70f53df5bc8e" />
-
 
 # Characteristics/Specifications
 | Characteristic | Specification |
