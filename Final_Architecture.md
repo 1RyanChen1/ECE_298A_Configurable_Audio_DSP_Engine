@@ -542,6 +542,10 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 
 ### Fourier Transform
 
+<img width="1262" height="390" alt="image" src="https://github.com/user-attachments/assets/6c8de365-dff2-4ceb-938a-9a585d64faa9" />
+
+<img width="1266" height="371" alt="image" src="https://github.com/user-attachments/assets/5ceb68ea-5dba-4f3d-913c-70f53df5bc8e" />
+
 <img width="1920" height="1760" alt="audio_comparison" src="https://github.com/user-attachments/assets/489fb86e-989b-4918-b350-2f4bb9314999" />
 
 
