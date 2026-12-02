@@ -381,6 +381,60 @@ average portion of 1's: u/65536
 Signed zero produces 50% density because it represents the midpoint of the unsigned output range.
 
 
+
+
+## Audio Testing
+
+
+### Bypass
+[01_input.mp3](https://github.com/user-attachments/files/35560793/01_input.mp3)
+
+
+### Lowpass
+[02_low_pass.mp3](https://github.com/user-attachments/files/35560773/02_low_pass.mp3)
+
+<img width="1500" height="750" alt="fft_low_pass" src="https://github.com/user-attachments/assets/d88453b6-91f3-42fe-824c-684d96598cca" />
+
+### High pass
+[03_high_pass.mp3](https://github.com/user-attachments/files/35560775/03_high_pass.mp3)
+
+<img width="1500" height="750" alt="fft_high_pass" src="https://github.com/user-attachments/assets/bc6c8ddc-d6d2-403a-a799-9f448693a553" />
+
+
+# Characteristics/Specifications
+| Characteristic | Specification |
+|---|---|
+| **Chip clock** | **20 MHz**. |
+| **Audio sample rate** | **44.1 or 48 kHz**, paced by the host. At 48 kHz and 20 MHz, the host has about **417 clock cycles per sample**. |
+| **FIR processing time** | **146–161 cycles per sample** with all eight taps enabled, depending on the output shift. ~ **7.30–8.05 µs** at 20 MHz. |
+| **FIR throughput** | About **124,000 samples/s** at 20 MHz in the worst-case eight-tap setting. ~ about **2.6×** headroom over 48 kHz for the FIR core. |
+| **Input and output** | Signed **16-bit PCM** over an **8-bit dual-edge** host interface. The **1-bit PDM** output updates once per chip clock, or **20 Mbit/s** at the target clock. |
+
+# 2D Overview
+
+<img width="557" height="521" alt="image" src="https://github.com/user-attachments/assets/e90d41ef-db99-4bd4-bddb-03cc2859c0ca" />
+
+# Appendix
+
+## STA and Timing Closure
+
+| Frequency | Worst Setup Slack | Worst Hold Slack
+|---|---:|---:|
+| 25 MHz — initial implementation | −5.4784 ns | +0.4482 ns |
+| 20 MHz — revised implementation | +0.3992 ns | +0.2968 ns |
+
+| What changed | Purpose |
+| --- | --- |
+| Reduced the implementation clock target from **25 MHz to 20 MHz** | Increased the period from 40 to 50 ns, giving more setup time |
+| Registered READY and used rising-edge FIFO occupancy credits | Reduced combinational control depth and removed the falling-edge pointer comparison from the FIFO availability path |
+| Added two-stage FIR reset release | Removed raw external reset from the FIR accept/enable logic |
+| Removed unnecessary resets from payload storage | Reduced reset loading and associated control logic; valid bits protect unused data |
+| Added explicit P&R/signoff SDC constraints | Defined clock, host input/output timing, uncertainty and derating |
+| Enabled post-routing design/timing repair | Allowed OpenROAD to resize drivers and insert buffers using routing estimates |
+| Added an automated [post-route STA sweep script](.github/scripts/post_pnr_timing_sweep.py) | Reused the routed netlist and extracted SPEFs to check nine corners under nominal and ±1, ±2, ±4 and ±8 ns host arrival variations |
+
+Further STA/P&R detail in [PNR_STA.md](./PNR_STA.md)
+
 # Design Changes
 
 ## ALU Optimization
@@ -488,9 +542,6 @@ An example of the test waveforms for this test can be pictured above. We can fol
 
 <img width="2561" height="269" alt="04-surfer-burst-backpressure-and-order-sharpened" src="https://github.com/user-attachments/assets/60fe2016-522e-4ea5-9c9f-4ac542ed68ad" />
 
-
-## Audio Testing
-
 ### The Issue
 
 Distorted, low-quality audio signals came out as output, even with a bypass filter.
@@ -529,32 +580,4 @@ The Fourier transforms of the working outputs are in sync with the input file wi
 <img width="1500" height="750" alt="fft_highpass_fastfeed" src="https://github.com/user-attachments/assets/cad45bb3-6eb8-4593-b5a3-23a9a5005e24" />
 
 
-
-### Bypass
-[01_input.mp3](https://github.com/user-attachments/files/35560793/01_input.mp3)
-
-
-### Lowpass
-[02_low_pass.mp3](https://github.com/user-attachments/files/35560773/02_low_pass.mp3)
-
-<img width="1500" height="750" alt="fft_low_pass" src="https://github.com/user-attachments/assets/d88453b6-91f3-42fe-824c-684d96598cca" />
-
-### High pass
-[03_high_pass.mp3](https://github.com/user-attachments/files/35560775/03_high_pass.mp3)
-
-<img width="1500" height="750" alt="fft_high_pass" src="https://github.com/user-attachments/assets/bc6c8ddc-d6d2-403a-a799-9f448693a553" />
-
-
-# Characteristics/Specifications
-| Characteristic | Specification |
-|---|---|
-| **Chip clock** | **20 MHz**. |
-| **Audio sample rate** | **44.1 or 48 kHz**, paced by the host. At 48 kHz and 20 MHz, the host has about **417 clock cycles per sample**. |
-| **FIR processing time** | **146–161 cycles per sample** with all eight taps enabled, depending on the output shift. ~ **7.30–8.05 µs** at 20 MHz. |
-| **FIR throughput** | About **124,000 samples/s** at 20 MHz in the worst-case eight-tap setting. ~ about **2.6×** headroom over 48 kHz for the FIR core. |
-| **Input and output** | Signed **16-bit PCM** over an **8-bit dual-edge** host interface. The **1-bit PDM** output updates once per chip clock, or **20 Mbit/s** at the target clock. |
-
-# 2D Overview
-
-<img width="557" height="521" alt="image" src="https://github.com/user-attachments/assets/e90d41ef-db99-4bd4-bddb-03cc2859c0ca" />
 
