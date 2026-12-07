@@ -128,7 +128,7 @@ The host is responsible for pacing samples to the audio sample rate. At the refe
 ## Packet Parser
 <img width="1845" height="712" alt="image" src="https://github.com/user-attachments/assets/13a5712f-2e05-4438-9780-1a2c786d6072" />
 
-The packet parser receives and directs data for the chip. It uses double transfer rate (DTR) allowing 16 bits of data to be transferred every cycle. When ready and valid are asserted (accept), the upper byte register latches the upper bits on the rising edge, and on the falling edge, the combined 16-bit word is pushed into the 2-entry Flit FIFO.
+The packet parser receives and directs data for the chip. It uses double transfer rate (DTR) supporting up to 16 bits per clock cycle when valid and ready are asserted. When ready and valid are asserted (accept), the upper byte register latches the upper bits on the rising edge, and on the falling edge, the combined 16-bit word is pushed into the 2-entry Flit FIFO.
 
 When the decode holding register (flit_data) is available, fifo_take pops a flit from the FIFO and notifies the Credit & Occupancy logic (occ) to free up FIFO occupancy for incoming transfers. Once flit_valid is asserted and downstream interfaces are ready, the Dispatch gating block asserts flit_consume to consume the held flit and advance the Packet FSM (such as decrementing remaining in DATA state or advancing coeff_index in COEFF state). The header opcode fields are decoded by the FSM to route header fields or 16-bit payloads to the PCM, Coefficient, Config, or Control output registers, or to assert the sticky protocol_error flag if a malformed header is detected.
 
