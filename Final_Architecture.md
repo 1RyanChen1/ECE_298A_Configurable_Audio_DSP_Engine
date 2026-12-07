@@ -118,6 +118,7 @@ At the target 20 MHz system clock (`CLOCK_PERIOD = 50 ns`), the host should cent
 - Lower Byte (`link[7:0]` for `flit[7:0]`): Driven at `12.5 ns` after `posedge clk`, providing `12.5 ns` nominal setup and `12.5 ns` nominal hold around the capturing `negedge clk`.
 - Valid (`uio_in[0]`): Driven as an SDR signal at `37.5 ns` after `posedge clk` alongside the upper byte and held stable across the full 50 ns clock period.
 
+### Sample Rate Pacing
 The device does not contain an internal audio sample-rate timer. It processes each incoming PCM sample as fast as the bit-serial FIR engine completes it (1 + NUM_TAPS * 34 clock cycles per sample when NUM_TAPS > 0, where each tap takes 17 cycles for multiply and 17 cycles for shift, or 1 cycle in bypass mode). With 7 taps, this is 239 cycles (1 + 7 * 34).
 
 Each sample is sent as two flits: a DATA packet header indicating one PCM sample, then one flit holding the 16-bit signed sample. The upper byte of the sample is carried on the rising edge and the lower byte on the falling edge.
