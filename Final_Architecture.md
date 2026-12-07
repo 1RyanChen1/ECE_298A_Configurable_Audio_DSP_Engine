@@ -118,13 +118,12 @@ At the target 20 MHz system clock (`CLOCK_PERIOD = 50 ns`), the host should cent
 - Lower Byte (`link[7:0]` for `flit[7:0]`): Driven at `12.5 ns` after `posedge clk`, providing `12.5 ns` nominal setup and `12.5 ns` nominal hold around the capturing `negedge clk`.
 - Valid (`uio_in[0]`): Driven as an SDR signal at `37.5 ns` after `posedge clk` alongside the upper byte and held stable across the full 50 ns clock period.
 
-### Sample Rate Pacing
+The device does not contain an internal audio sample-rate timer. It processes each incoming PCM sample as fast as the bit-serial FIR engine completes it (1 + NUM_TAPS * 34 clock cycles per sample when NUM_TAPS > 0, where each tap takes 17 cycles for multiply and 17 cycles for shift, or 1 cycle in bypass mode). With 7 taps, this is 239 cycles (1 + 7 * 34).
 
-The device does not contain an internal audio sample-rate timer. It processes each incoming PCM sample as fast as the bit-serial FIR engine completes it (`1 + NUM_TAPS * 17` clock cycles per sample when `NUM_TAPS > 0`, or 1 cycle in bypass mode). With 7 taps, this is 120 cycles.
+Each sample is sent as two flits: a DATA packet header indicating one PCM sample, then one flit holding the 16-bit signed sample. The upper byte of the sample is carried on the rising edge and the lower byte on the falling edge.
 
-Each sample is sent as two flits: a `DATA` packet header indicating one PCM sample, then one flit holding the 16-bit signed sample. The upper byte of the sample is carried on the rising edge and the lower byte on the falling edge.
+The host is responsible for pacing samples to the audio sample rate. At the reference rate of 48 kHz with a 20 MHz clock, each sample owns 416 or 417 clock cycles (20,000,000 / 48,000 ≈ 416.7). The host alternates slot lengths (such as two 417-cycle slots and one 416-cycle slot per three samples) so the average rate is exact. The host monitors Ready (uo_out[0]) and retries any flit that is not accepted, so the 3-flit receiver buffer (2-entry DTR FIFO plus 1 decode holding register) never overflows.
 
-The host is responsible for pacing samples to the audio sample rate. At the reference rate of 24 kHz with a 20 MHz clock, each sample owns 833 or 834 clock cycles (`20,000,000 / 24,000 ≈ 833.3`). The host alternates slot lengths so the average rate is exact. The host monitors `Ready` (`uo_out[0]`) and retries any flit that is not accepted, so the 3-flit receiver buffer (2-entry DTR FIFO plus 1 decode holding register) never overflows.
 ## Packet Parser
 <img width="1845" height="712" alt="image" src="https://github.com/user-attachments/assets/13a5712f-2e05-4438-9780-1a2c786d6072" />
 
