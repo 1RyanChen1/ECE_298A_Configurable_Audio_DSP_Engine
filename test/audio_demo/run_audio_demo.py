@@ -10,7 +10,7 @@ from verify_and_encode import RATE, verify
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--input', type=Path, default=Path('test/H.E.R. - Best Part (Lyrics) Ft. Daniel Caesar.mp3'))
+    parser.add_argument('--input', type=Path, default=Path('test/input_song.mp3'))
     parser.add_argument('--seconds', type=float, default=5)
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or not 0.01 <= args.seconds <= 30:
